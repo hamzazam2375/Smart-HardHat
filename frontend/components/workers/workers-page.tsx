@@ -1,69 +1,128 @@
 "use client";
 
-// Workers and worker-to-device assignment (F26-113 §4.8.4; UC-02, UC-03; FR-27, FR-28).
-// History keeps earlier intervals visible so the current wearer can be told apart from the
-// worker of an earlier shift. Re-fetches every 30 s (INTERIM until SSE).
+// Workers: live readings per assigned worker (§4.8.2 worker cards, kept off the Overview so it
+// stays a summary) and worker-to-device assignment (F26-113 §4.8.4; UC-02, UC-03; FR-27, FR-28).
+// Layout: live cards, then one roster table (worker, hardhat, since, end). Add worker, assign
+// and the assignment history open as popups. Re-fetches every 30 s (INTERIM until SSE).
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { ModalButton, PageHeader } from "@/components/modal";
 import { Badge, DateTime } from "@/components/overview/badge";
+import { WorkerCard } from "@/components/overview/worker-card";
 import type { Assignment, AssignmentsSnapshot } from "@/lib/assignment-types";
 import { formatAge } from "@/lib/format";
+import { STALE_AFTER_S, type OverviewSnapshot } from "@/lib/overview-types";
 import { AssignForm } from "./assign-form";
 import { AddWorkerForm, EndAssignmentControl } from "./worker-forms";
 
 const REFRESH_MS = 30_000;
 
-const TH = "px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-slate-500";
-const TD = "px-3 py-2 align-top text-sm";
+const TH = "px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-slate-500";
+const TD = "px-4 py-2.5 align-top text-sm";
 
-function Who({ a }: { a: Assignment }) {
+function HistoryTable({ history }: { history: Assignment[] }) {
+  if (history.length === 0) return <p className="text-sm text-slate-600">No ended assignments in the retention period.</p>;
   return (
-    <>
-      <span className="font-mono text-xs text-slate-500">{a.worker.code}</span>
-      <span className="block">{a.worker.name}</span>
-    </>
+    <div className="relative -mx-5 overflow-x-auto">
+      <table className="min-w-full divide-y divide-slate-100">
+        <thead>
+          <tr>
+            <th scope="col" className={TH}>Worker</th>
+            <th scope="col" className={TH}>Hardhat</th>
+            <th scope="col" className={TH}>Interval</th>
+            <th scope="col" className={TH}>Ended by</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {history.map((a) => (
+            <tr key={a.id}>
+              <td className={`${TD} min-w-32`}>
+                <span className="font-mono text-xs whitespace-nowrap text-slate-500">{a.worker.code}</span>
+                <span className="block">{a.worker.name}</span>
+              </td>
+              <td className={`${TD} font-mono whitespace-nowrap`}>{a.device.label}</td>
+              <td className={`${TD} whitespace-nowrap`}>
+                <DateTime iso={a.startAt} /> – {a.endAt && <DateTime iso={a.endAt} />}
+                {a.endAt && (
+                  <span className="block text-xs text-slate-500">{formatAge(Date.parse(a.endAt) - Date.parse(a.startAt))}</span>
+                )}
+              </td>
+              <td className={`${TD} min-w-32`}>
+                {a.endedBy ?? "—"}
+                {a.reason && <span className="block text-xs text-slate-500">{a.reason}</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-function ActiveTable({ active }: { active: Assignment[] }) {
+/** One row per worker: merges the old "Active assignments" and "Workers" lists. */
+function Roster({ snapshot }: { snapshot: AssignmentsSnapshot }) {
+  const byId = new Map(snapshot.active.map((a) => [a.id, a]));
+  const rank = (w: AssignmentsSnapshot["workers"][number]) => (!w.active ? 2 : w.currentAssignment ? 0 : 1);
+  const workers = [...snapshot.workers].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
+
   return (
-    <section aria-labelledby="active-heading" className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="p-4 pb-2">
-        <h2 id="active-heading" className="font-semibold">
-          Active assignments
+    <section aria-labelledby="roster-heading" className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 p-4 pb-2">
+        <h2 id="roster-heading" className="font-semibold">
+          Workers and assignments <span className="text-sm font-normal text-slate-500">({workers.length})</span>
         </h2>
+        <p className="text-xs text-slate-500">
+          {snapshot.active.length} assigned · {snapshot.workers.filter((w) => w.active && !w.currentAssignment).length} without a
+          hardhat
+        </p>
       </div>
-      {active.length === 0 ? (
-        <p className="px-4 pb-4 text-sm text-slate-600">No hardhat is assigned. Unassigned hardhats show no worker.</p>
+      {workers.length === 0 ? (
+        <p className="px-4 pb-4 text-sm text-slate-600">No worker records yet. Use Add worker above.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-100">
             <thead>
               <tr>
                 <th scope="col" className={TH}>Worker</th>
                 <th scope="col" className={TH}>Hardhat</th>
-                <th scope="col" className={TH}>Started</th>
+                <th scope="col" className={TH}>Assigned since</th>
                 <th scope="col" className={TH}>
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {active.map((a) => (
-                <tr key={a.id}>
-                  <td className={TD}>
-                    <Who a={a} />
-                  </td>
-                  <td className={`${TD} font-mono`}>{a.device.label}</td>
-                  <td className={TD}>
-                    <DateTime iso={a.startAt} />
-                    <span className="block text-xs text-slate-500">by {a.createdBy}</span>
-                  </td>
-                  <td className={`${TD} w-64`}>
-                    <EndAssignmentControl assignment={a} />
-                  </td>
-                </tr>
-              ))}
+              {workers.map((w) => {
+                const a = w.currentAssignment ? byId.get(w.currentAssignment.assignmentId) : undefined;
+                return (
+                  <tr key={w.id} className={w.active ? "" : "text-slate-500"}>
+                    <td className={`${TD} min-w-36`}>
+                      <span className="font-mono text-xs whitespace-nowrap text-slate-500">{w.code}</span>
+                      <span className="block">{w.name}</span>
+                    </td>
+                    <td className={TD}>
+                      {!w.active ? (
+                        <Badge tone="muted">Inactive</Badge>
+                      ) : w.currentAssignment ? (
+                        <Badge tone="ok">{w.currentAssignment.deviceLabel}</Badge>
+                      ) : (
+                        <span className="text-xs text-slate-500">Not assigned</span>
+                      )}
+                    </td>
+                    <td className={`${TD} min-w-40`}>
+                      {w.currentAssignment ? (
+                        <>
+                          <DateTime iso={w.currentAssignment.startAt} />
+                          {a && <span className="block text-xs text-slate-500">by {a.createdBy}</span>}
+                        </>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className={`${TD} text-right`}>{a && <EndAssignmentControl assignment={a} />}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -72,117 +131,57 @@ function ActiveTable({ active }: { active: Assignment[] }) {
   );
 }
 
-function HistoryTable({ history }: { history: Assignment[] }) {
+function LiveStatus({ live, now }: { live: OverviewSnapshot; now: number }) {
+  const assigned = live.devices.filter((d) => d.worker);
   return (
-    <section aria-labelledby="assign-history-heading" className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 p-4 pb-2">
-        <h2 id="assign-history-heading" className="font-semibold">
-          Assignment history
+    <section aria-labelledby="live-heading">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="live-heading" className="text-lg font-semibold">
+          Live status
         </h2>
-        <p className="text-xs text-slate-500">Ended in the last 30 days (retention period), newest first</p>
+        <p className="text-xs text-slate-500">Latest accepted readings · stale after {STALE_AFTER_S} s without an update</p>
       </div>
-      {history.length === 0 ? (
-        <p className="px-4 pb-4 text-sm text-slate-600">No ended assignments in the retention period.</p>
+      {assigned.length === 0 ? (
+        <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">No hardhat is assigned to a worker.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-100">
-            <thead>
-              <tr>
-                <th scope="col" className={TH}>Worker</th>
-                <th scope="col" className={TH}>Hardhat</th>
-                <th scope="col" className={TH}>Interval</th>
-                <th scope="col" className={TH}>Ended by</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {history.map((a) => (
-                <tr key={a.id}>
-                  <td className={TD}>
-                    <Who a={a} />
-                  </td>
-                  <td className={`${TD} font-mono`}>{a.device.label}</td>
-                  <td className={TD}>
-                    <DateTime iso={a.startAt} /> – {a.endAt && <DateTime iso={a.endAt} />}
-                    {a.endAt && (
-                      <span className="block text-xs text-slate-500">
-                        {formatAge(Date.parse(a.endAt) - Date.parse(a.startAt))}
-                      </span>
-                    )}
-                  </td>
-                  <td className={TD}>
-                    {a.endedBy ?? "—"}
-                    {a.reason && <span className="block text-xs text-slate-500">{a.reason}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {assigned.map((d) => (
+            <WorkerCard key={d.deviceId} device={d} now={now} alerts={live.alerts.filter((a) => a.deviceLabel === d.label)} />
+          ))}
         </div>
       )}
     </section>
   );
 }
 
-function WorkerList({ snapshot }: { snapshot: AssignmentsSnapshot }) {
-  return (
-    <section aria-labelledby="workers-list-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 id="workers-list-heading" className="font-semibold">
-        Workers <span className="text-sm font-normal text-slate-500">({snapshot.workers.length})</span>
-      </h2>
-      {snapshot.workers.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-600">No worker records yet. Add one above.</p>
-      ) : (
-        <ul className="mt-2 divide-y divide-slate-100">
-          {snapshot.workers.map((w) => (
-            <li key={w.id} className="flex items-start justify-between gap-2 py-2 text-sm">
-              <span className="min-w-0">
-                <span className="font-mono text-xs text-slate-500">{w.code}</span>
-                <span className="block truncate">{w.name}</span>
-              </span>
-              {!w.active ? (
-                <Badge tone="muted">Inactive</Badge>
-              ) : w.currentAssignment ? (
-                <Badge tone="ok">{w.currentAssignment.deviceLabel}</Badge>
-              ) : (
-                <span className="text-xs text-slate-500">Not assigned</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-export function WorkersPage({ snapshot }: { snapshot: AssignmentsSnapshot }) {
+export function WorkersPage({ snapshot, live }: { snapshot: AssignmentsSnapshot; live: OverviewSnapshot }) {
   const router = useRouter();
+  const [now, setNow] = useState(() => Date.parse(live.generatedAt));
   useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
     const refresh = setInterval(() => router.refresh(), REFRESH_MS);
-    return () => clearInterval(refresh);
+    return () => {
+      clearInterval(tick);
+      clearInterval(refresh);
+    };
   }, [router]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 md:px-8">
-      <header>
-        <h1 className="text-2xl font-semibold">Workers and assignments</h1>
-        <p className="text-sm text-slate-500">
-          Link a worker to a registered hardhat for a shift. Start and end times decide which worker a delayed event
-          belongs to.
-        </p>
-      </header>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <AssignForm snapshot={snapshot} />
-          <ActiveTable active={snapshot.active} />
-        </div>
-        <div className="space-y-6">
+      <PageHeader title="Workers" sub="Live readings for assigned workers, and worker-to-hardhat assignment.">
+        <ModalButton label="Assignment history" title="Assignment history (last 30 days, newest first)" size="xl">
+          <HistoryTable history={snapshot.history} />
+        </ModalButton>
+        <ModalButton label="Add worker" title="Add worker">
           <AddWorkerForm />
-          <WorkerList snapshot={snapshot} />
-        </div>
-      </div>
+        </ModalButton>
+        <ModalButton label="Assign hardhat" title="Assign a hardhat" size="lg" variant="brand">
+          <AssignForm snapshot={snapshot} />
+        </ModalButton>
+      </PageHeader>
 
-      <HistoryTable history={snapshot.history} />
+      <LiveStatus live={live} now={now} />
+      <Roster snapshot={snapshot} />
     </div>
   );
 }

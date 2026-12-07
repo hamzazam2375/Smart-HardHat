@@ -25,12 +25,11 @@ export interface AlertDetailEvent extends Omit<ActiveAlert, "state"> {
   state: WorkflowState;
   rowVersion: number;
   deviceId: string;
-  sourceEventKey: string;
   readings: EventReadings | null;
   location: EventLocation;
   assignment: EventAssignment;
-  evidence: { key: string; value: string | number | boolean }[];
-  isMock: boolean;
+  // Not shown: sourceEventKey (internal dedupe id), raw evidence JSON (its sensor snapshot is
+  // already `readings`), isMock (seed data only). The API still returns them.
 }
 
 export interface AlertAction {

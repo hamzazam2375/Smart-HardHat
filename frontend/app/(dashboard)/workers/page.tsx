@@ -5,15 +5,17 @@ import { PageSkeleton, SupervisorOnly } from "@/components/layout/supervisor-onl
 import { WorkersPage } from "@/components/workers/workers-page";
 import { canSupervise } from "@/lib/accounts";
 import { loadAssignments } from "@/lib/assignments";
+import { loadOverviewSnapshot } from "@/lib/overview";
 import { requireSession } from "@/lib/session";
 
-export const metadata: Metadata = { title: "Workers and assignments" };
+export const metadata: Metadata = { title: "Workers" };
 
 async function WorkersContent() {
   const { account, token } = await requireSession();
   if (!canSupervise(account.role)) return <SupervisorOnly name={account.displayName} />;
-  const snapshot = await loadAssignments(token);
-  return <WorkersPage snapshot={snapshot} />;
+  // Live readings per worker (moved here from the Overview) + assignment data.
+  const [snapshot, live] = await Promise.all([loadAssignments(token), loadOverviewSnapshot(token)]);
+  return <WorkersPage snapshot={snapshot} live={live} />;
 }
 
 export default function WorkersRoute() {

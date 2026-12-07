@@ -53,11 +53,8 @@ export function AssignForm({ snapshot }: { snapshot: AssignmentsSnapshot }) {
   };
 
   return (
-    <section aria-labelledby="assign-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 id="assign-heading" className="font-semibold">
-        Assign a hardhat
-      </h2>
-      <p className="mt-0.5 text-xs text-slate-500">Starts now (server time). One active assignment per worker and per hardhat.</p>
+    <div>
+      <p className="text-xs text-slate-500">Starts now (server time). One active assignment per worker and per hardhat.</p>
 
       <form action={action} className="mt-4 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -155,6 +152,6 @@ export function AssignForm({ snapshot }: { snapshot: AssignmentsSnapshot }) {
           <FormMessage state={state} />
         </div>
       </form>
-    </section>
+    </div>
   );
 }

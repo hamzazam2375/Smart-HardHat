@@ -13,7 +13,7 @@ const TONES: Record<Tone, { cls: string; symbol: string }> = {
 export function Badge({ tone, children }: { tone: Tone; children: React.ReactNode }) {
   const t = TONES[tone];
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${t.cls}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full whitespace-nowrap px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${t.cls}`}>
       <span aria-hidden="true" className="font-bold">
         {t.symbol}
       </span>

@@ -27,7 +27,6 @@ export interface DeviceHealth {
   timeQuality: TimeQuality | null;
   channels: { co: Channel; environment: Channel; motion: Channel; battery: Channel; gps: Channel } | null;
   config: { version: string; state: string } | null;
-  calibration: { sensorSerial: string; result: "pass" | "fail" | "limited"; checkedAt: string; dueAt: string | null; overdue: boolean } | null;
   gateway: { code: string; lastSeenAt: string | null } | null;
 }
 

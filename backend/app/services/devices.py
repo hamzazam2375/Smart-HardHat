@@ -49,7 +49,7 @@ def channels(r) -> dict:
         bat = _ch("missing", "Battery level unavailable (not zero)", "Battery warnings")
     else:
         pct = num(r["battery_pct"])
-        est = " (estimate)" if r["battery_is_estimate"] else ""
+        est = ""  # battery is always a 0-100 estimate (Table 5.1); not labelled per reading
         if pct <= BATTERY_CRITICAL:
             bat = _ch("critical", f"{pct:.0f}%{est}, critical", "Hardhat may shut down soon")
         elif pct <= BATTERY_LOW:

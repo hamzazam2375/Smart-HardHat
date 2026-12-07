@@ -6,6 +6,7 @@
 import { useActionState, useState } from "react";
 import { createAccount, updateAccount } from "@/app/actions/admin";
 import { FormMessage, INPUT_CLS, SubmitButton } from "@/components/forms";
+import { ModalButton, PageHeader } from "@/components/modal";
 import { Badge, DateTime } from "@/components/overview/badge";
 import { ROLE_LABEL, type Role } from "@/lib/accounts";
 import type { AdminAccount } from "@/lib/admin-types";
@@ -41,25 +42,22 @@ function CreateAccountForm() {
   const [state, action, pending] = useActionState(createAccount, INITIAL_FORM_STATE);
   const keep = state.ok ? undefined : state.values;
   return (
-    <section aria-labelledby="create-acc-heading" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 id="create-acc-heading" className="font-semibold">
-        Create account
-      </h2>
-      <form key={state.seq} action={action} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="space-y-1 lg:col-span-1">
-          <label htmlFor="acc-email" className="block text-xs font-medium text-slate-700">
+    <div className="space-y-3">
+      <form key={state.seq} action={action} className="space-y-3">
+        <div className="space-y-1">
+          <label htmlFor="acc-email" className="block text-sm font-medium text-slate-700">
             Email address
           </label>
           <input id="acc-email" name="email" type="email" required maxLength={254} autoComplete="off" defaultValue={keep?.email ?? ""} className={INPUT_CLS} />
         </div>
         <div className="space-y-1">
-          <label htmlFor="acc-name" className="block text-xs font-medium text-slate-700">
+          <label htmlFor="acc-name" className="block text-sm font-medium text-slate-700">
             Display name
           </label>
           <input id="acc-name" name="displayName" required maxLength={100} autoComplete="off" defaultValue={keep?.displayName ?? ""} className={INPUT_CLS} />
         </div>
         <div className="space-y-1">
-          <label htmlFor="acc-role" className="block text-xs font-medium text-slate-700">
+          <label htmlFor="acc-role" className="block text-sm font-medium text-slate-700">
             Role
           </label>
           <select id="acc-role" name="role" defaultValue={keep?.role ?? "supervisor"} className={INPUT_CLS}>
@@ -70,38 +68,23 @@ function CreateAccountForm() {
             ))}
           </select>
         </div>
-        <div className="flex items-end">
-          <SubmitButton pending={pending}>Create account</SubmitButton>
-        </div>
+        <SubmitButton pending={pending}>Create account</SubmitButton>
       </form>
       <FormMessage state={state} />
       <OneTimeSecret state={state} />
-    </section>
+    </div>
   );
 }
 
-function AccountRow({ a, isSelf }: { a: AdminAccount; isSelf: boolean }) {
+function ManageAccount({ a, isSelf }: { a: AdminAccount; isSelf: boolean }) {
   const [state, action, pending] = useActionState(updateAccount, INITIAL_FORM_STATE);
   const [confirm, setConfirm] = useState<"disable" | "reset" | null>(null);
 
   return (
-    <li className="space-y-2 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-medium">
-            {a.displayName} {isSelf && <span className="text-xs font-normal text-slate-500">(you)</span>}
-          </p>
-          <p className="truncate text-xs text-slate-500">{a.email}</p>
-          <p className="text-xs text-slate-500">
-            Last sign-in: {a.lastSignIn ? <DateTime iso={a.lastSignIn} /> : "never"} · created <DateTime iso={a.createdAt} />
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
-          <Badge tone="info">{ROLE_LABEL[a.role]}</Badge>
-          {a.enabled ? <Badge tone="ok">Enabled</Badge> : <Badge tone="muted">Disabled</Badge>}
-        </div>
-      </div>
-
+    <div className="space-y-3">
+      <p className="text-xs text-slate-500">
+        {a.email} · created <DateTime iso={a.createdAt} />
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <form action={action} className="flex items-center gap-1">
           <input type="hidden" name="accountId" value={a.id} />
@@ -162,30 +145,69 @@ function AccountRow({ a, isSelf }: { a: AdminAccount; isSelf: boolean }) {
       )}
       <FormMessage state={state} />
       <OneTimeSecret state={state} />
-    </li>
+      {isSelf && <p className="text-xs text-slate-500">You cannot change your own role or disable yourself.</p>}
+    </div>
   );
 }
 
 export function AccountsPage({ accounts, selfId }: { accounts: AdminAccount[]; selfId: string }) {
+  const TH = "px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-slate-500";
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:px-8">
-      <header>
-        <h1 className="text-2xl font-semibold">Accounts</h1>
-        <p className="text-sm text-slate-500">
-          Individual accounts keep every response attributable. There is no self-registration. The last administrator
-          cannot be disabled or demoted.
-        </p>
-      </header>
-      <CreateAccountForm />
-      <section aria-labelledby="acc-list-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 id="acc-list-heading" className="font-semibold">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 md:px-8">
+      <PageHeader
+        title="Accounts"
+        sub="Individual accounts keep every response attributable. No self-registration. The last administrator cannot be disabled or demoted."
+      >
+        <ModalButton label="Create account" title="Create account" variant="brand">
+          <CreateAccountForm />
+        </ModalButton>
+      </PageHeader>
+
+      <section aria-labelledby="acc-list-heading" className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <h2 id="acc-list-heading" className="p-4 pb-2 font-semibold">
           All accounts <span className="text-sm font-normal text-slate-500">({accounts.length})</span>
         </h2>
-        <ul className="mt-1 divide-y divide-slate-100">
-          {accounts.map((a) => (
-            <AccountRow key={a.id} a={a} isSelf={a.id === selfId} />
-          ))}
-        </ul>
+        <div className="relative overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-100">
+            <thead>
+              <tr>
+                <th scope="col" className={TH}>Name</th>
+                <th scope="col" className={TH}>Email</th>
+                <th scope="col" className={TH}>Role</th>
+                <th scope="col" className={TH}>Status</th>
+                <th scope="col" className={TH}>Last sign-in</th>
+                <th scope="col" className={TH}>
+                  <span className="sr-only">Manage</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {accounts.map((a) => {
+                const isSelf = a.id === selfId;
+                return (
+                  <tr key={a.id} className="text-sm">
+                    <td className="px-4 py-2.5 font-medium whitespace-nowrap">
+                      {a.displayName} {isSelf && <span className="text-xs font-normal text-slate-500">(you)</span>}
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{a.email}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <Badge tone="info">{ROLE_LABEL[a.role]}</Badge>
+                    </td>
+                    <td className="px-4 py-2.5">{a.enabled ? <Badge tone="ok">Enabled</Badge> : <Badge tone="muted">Disabled</Badge>}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">
+                      {a.lastSignIn ? <DateTime iso={a.lastSignIn} /> : "never"}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <ModalButton label="Manage" variant="small" title={`Manage ${a.displayName}`}>
+                        <ManageAccount a={a} isSelf={isSelf} />
+                      </ModalButton>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

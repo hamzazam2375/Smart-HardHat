@@ -5,6 +5,7 @@
 import { useActionState, useState } from "react";
 import { registerDevice, setDeviceState } from "@/app/actions/devices";
 import { FormMessage, INPUT_CLS, SubmitButton } from "@/components/forms";
+import { Modal } from "@/components/modal";
 import type { DeviceHealth } from "@/lib/device-types";
 import { INITIAL_FORM_STATE } from "@/lib/form-state";
 
@@ -20,11 +21,8 @@ export function RegisterDeviceForm() {
   const [state, action, pending] = useActionState(registerDevice, INITIAL_FORM_STATE);
   const keep = state.ok ? undefined : state.values;
   return (
-    <section aria-labelledby="register-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 id="register-heading" className="font-semibold">
-        Register a hardhat <span className="text-xs font-normal text-slate-500">(administrator)</span>
-      </h2>
-      <form key={state.seq} action={action} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <div>
+      <form key={state.seq} action={action} className="grid gap-3 sm:grid-cols-2">
         {FIELDS.map((f) => (
           <div key={f.name} className="space-y-1">
             <label htmlFor={`reg-${f.name}`} className="block text-xs font-medium text-slate-700">
@@ -43,80 +41,77 @@ export function RegisterDeviceForm() {
             />
           </div>
         ))}
-        <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-5">
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           <SubmitButton pending={pending}>Register hardhat</SubmitButton>
           <FormMessage state={state} />
         </div>
-        <p className="text-xs text-slate-500 sm:col-span-2 lg:col-span-5">
+        <p className="text-xs text-slate-500 sm:col-span-2">
           Keys are provisioned during wired setup. Enter only the reference to the key slot; never paste key material here.
         </p>
       </form>
-    </section>
+    </div>
   );
 }
 
+const SMALL_BTN = "rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap disabled:opacity-50";
+
+/** Row actions on the Devices list: Disable / Retire open a confirmation popup; Return to service submits directly. */
 export function DeviceStateControl({ device }: { device: DeviceHealth }) {
   const [state, action, pending] = useActionState(setDeviceState, INITIAL_FORM_STATE);
   const [confirm, setConfirm] = useState<"disabled" | "retired" | null>(null);
 
-  if (device.state === "retired") {
-    return <p className="text-xs text-slate-500">Retired devices cannot return to service. Kept for retained history.</p>;
-  }
-
-  if (confirm) {
-    return (
-      <form action={action} className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-2">
-        <input type="hidden" name="deviceId" value={device.deviceId} />
-        <input type="hidden" name="state" value={confirm} />
-        <label htmlFor={`reason-${device.deviceId}`} className="block text-xs font-medium text-slate-700">
-          Reason (optional)
-        </label>
-        <input id={`reason-${device.deviceId}`} name="reason" maxLength={200} className={`${INPUT_CLS} py-1 text-xs`} />
-        {confirm === "retired" && (
-          <p className="text-xs text-red-800">Retiring is permanent. The hardhat can no longer send operational data.</p>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <SubmitButton pending={pending} variant="danger">
-            {confirm === "retired" ? `Retire ${device.label}` : `Disable ${device.label}`}
-          </SubmitButton>
-          <button type="button" onClick={() => setConfirm(null)} className="text-xs text-slate-600 hover:underline">
-            Cancel
-          </button>
-        </div>
-        <FormMessage state={state} />
-      </form>
-    );
-  }
+  if (device.state === "retired") return null; // final; kept only for retained history
 
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap gap-2">
-        {device.state === "disabled" ? (
-          <form action={action}>
-            <input type="hidden" name="deviceId" value={device.deviceId} />
-            <input type="hidden" name="state" value="registered" />
-            <SubmitButton pending={pending} variant="secondary">
-              Return to service
-            </SubmitButton>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirm("disabled")}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
-          >
-            Disable…
+    <>
+      {device.state === "disabled" ? (
+        <form action={action} className="inline">
+          <input type="hidden" name="deviceId" value={device.deviceId} />
+          <input type="hidden" name="state" value="registered" />
+          <button type="submit" disabled={pending} className={`${SMALL_BTN} border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
+            {pending ? "Saving…" : "Return to service"}
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setConfirm("retired")}
-          className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
-        >
-          Retire…
+        </form>
+      ) : (
+        <button type="button" onClick={() => setConfirm("disabled")} className={`${SMALL_BTN} border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
+          Disable
         </button>
-      </div>
-      <FormMessage state={state} />
-    </div>
+      )}
+      <button type="button" onClick={() => setConfirm("retired")} className={`${SMALL_BTN} border-red-300 bg-white text-red-700 hover:bg-red-50`}>
+        Retire
+      </button>
+      {!confirm && state.message && !state.ok && <FormMessage state={state} />}
+
+      <Modal
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm === "retired" ? `Retire ${device.label}` : `Disable ${device.label}`}
+      >
+        <form action={action} className="space-y-3 text-left">
+          <input type="hidden" name="deviceId" value={device.deviceId} />
+          <input type="hidden" name="state" value={confirm ?? ""} />
+          {confirm === "retired" ? (
+            <p className="text-sm text-red-800">Retiring is permanent. The hardhat can no longer send operational data.</p>
+          ) : (
+            <p className="text-sm text-slate-700">The hardhat stops being accepted until it is returned to service.</p>
+          )}
+          <div className="space-y-1.5">
+            <label htmlFor={`reason-${device.deviceId}`} className="block text-sm font-medium text-slate-700">
+              Reason (optional)
+            </label>
+            <input id={`reason-${device.deviceId}`} name="reason" maxLength={200} className={INPUT_CLS} />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <SubmitButton pending={pending} variant="danger">
+              {confirm === "retired" ? "Retire hardhat" : "Disable hardhat"}
+            </SubmitButton>
+            <button type="button" onClick={() => setConfirm(null)} className="text-sm text-slate-600 hover:underline">
+              Cancel
+            </button>
+          </div>
+          <FormMessage state={state} />
+        </form>
+      </Modal>
+    </>
   );
 }

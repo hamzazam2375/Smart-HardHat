@@ -26,7 +26,7 @@ export function AdminOnly({ name }: { name: string }) {
 
 export function PageSkeleton({ label }: { label: string }) {
   return (
-    <div className="mx-auto max-w-6xl animate-pulse space-y-6 px-4 py-6 md:px-8" aria-busy="true">
+    <div className="mx-auto max-w-7xl animate-pulse space-y-6 px-4 py-6 md:px-8" aria-busy="true">
       <div className="h-8 w-48 rounded bg-slate-200" />
       <div className="h-24 rounded-xl bg-slate-200" />
       <div className="grid gap-6 lg:grid-cols-3">

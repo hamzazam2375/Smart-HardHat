@@ -33,10 +33,12 @@ export const LOCAL_STATE: Record<ActiveAlert["localState"], string> = {
   unknown: "state unknown",
 };
 
-function AlertRow({ alert, now }: { alert: ActiveAlert; now: number }) {
+function AlertRow({ alert, now, selected }: { alert: ActiveAlert; now: number; selected: boolean }) {
   const p = PRIORITY[alert.priority];
   return (
-    <li className={`rounded-lg border border-l-4 border-slate-200 bg-white p-4 shadow-sm ${p.border}`}>
+    <li
+      className={`rounded-lg border border-l-4 bg-white p-4 shadow-sm ${p.border} ${selected ? "border-slate-400 ring-2 ring-brand/50" : "border-slate-200"}`}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={p.tone}>P{alert.priority} · {p.label}</Badge>
         <h3 className="text-base font-semibold">{EVENT_LABEL[alert.type]}</h3>
@@ -92,26 +94,32 @@ function AlertRow({ alert, now }: { alert: ActiveAlert; now: number }) {
         </div>
       </dl>
       <Link
-        href={`/alerts/${alert.eventId}`}
+        href={`/alerts?id=${alert.eventId}`}
+        scroll={false}
         className="mt-3 inline-block text-sm font-medium text-slate-900 underline-offset-2 hover:underline"
       >
-        {alert.state === "open" ? "Open to respond →" : "View detail and history →"}
+        {alert.state === "open" ? "Details and respond →" : "Details and history →"}
       </Link>
     </li>
   );
 }
 
-export function AlertList({ alerts, now }: { alerts: ActiveAlert[]; now: number }) {
-  const sorted = [...alerts].sort(
+/** Highest priority first, then open before acknowledged, then newest. */
+export function sortAlerts(alerts: ActiveAlert[]): ActiveAlert[] {
+  return [...alerts].sort(
     (a, b) =>
       a.priority - b.priority ||
       (a.state === b.state ? 0 : a.state === "open" ? -1 : 1) ||
       Date.parse(b.receivedAt) - Date.parse(a.receivedAt),
   );
+}
+
+export function AlertList({ alerts, now, selectedId }: { alerts: ActiveAlert[]; now: number; selectedId?: string }) {
+  const sorted = sortAlerts(alerts);
 
   return (
     <section aria-labelledby="alerts-heading">
-      <div className="mb-3 flex items-baseline justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
         <h2 id="alerts-heading" className="text-lg font-semibold">
           Active alerts
         </h2>
@@ -124,7 +132,7 @@ export function AlertList({ alerts, now }: { alerts: ActiveAlert[]; now: number 
       ) : (
         <ul className="space-y-3">
           {sorted.map((a) => (
-            <AlertRow key={a.eventId} alert={a} now={now} />
+            <AlertRow key={a.eventId} alert={a} now={now} selected={a.eventId === selectedId} />
           ))}
         </ul>
       )}
