@@ -53,7 +53,8 @@ Retention: identifiable data deleted after 30 days, including backups and export
 API      : /api/auth/session, /api/gateway/packets, /api/gateway/heartbeat,
            /api/status, /api/events[/{id}[/actions]], /api/workers, /api/assignments,
            /api/admin/devices, /api/admin/accounts, /api/stream (SSE), /api/health
-UI pages : Sign-in, Overview, Alert detail, Assignment, History, Device health, Config review.
+UI pages : Sign-in, Overview, Alerts (+ detail popup), Workers/Assignment, History, Device health,
+           Accounts, Config review. No pages beyond the sidebar; forms and details are popups.
 
 =====================================================================
 3. REPOSITORY LAYOUT (planned, update as created)
@@ -93,12 +94,11 @@ frontend/           Next.js 16 dashboard (App Router, TS, Tailwind, app/ at root
                     create-next-app boilerplate removed (public/ svgs, favicon, demo page)
   proxy.ts          optimistic auth redirect (no cookie -> /sign-in)
   app/sign-in/      sign-in page + form (useActionState)
-  app/(dashboard)/  signed-in shell (sidebar, role nav) + Overview page at /
-    alerts/[id]/    Alert detail + acknowledge / note / resolve (+ not-found)
-    workers/        Workers + worker-to-device assignment page
+  app/(dashboard)/  signed-in shell (sidebar, role nav) + Overview page at / (summary only)
+    workers/        Workers: live worker cards (readings) + worker-to-device assignment
     history/        History with filters + cursor pagination
     devices/        Device health (all roles) + admin register/disable/retire
-    alerts/         Active alert list (filters by priority/state)
+    alerts/         Active alert list; ?id=<event> opens the alert detail popup
     accounts/       Account admin (create, role, enable/disable, reset password)
     settings/       Configuration review (drafts, approve, reported versions)
   app/actions/auth.ts  signIn / signOut server actions (call the backend)
@@ -107,10 +107,11 @@ frontend/           Next.js 16 dashboard (App Router, TS, Tailwind, app/ at root
   app/actions/admin.ts  accounts + configuration server actions (admin)
   app/error.tsx     "Status unavailable" page when the backend cannot be reached
   components/overview/  dashboard, alert list, worker card, badges
-  components/alerts/    alert detail view, response panel
+  components/modal.tsx  Modal (native <dialog>), ModalButton, PageHeader (top-right actions)
+  components/alerts/    alert detail popup (AlertDetailModal), response panel
   components/workers/   workers page, assign form, add-worker + end-assignment forms
   components/history/   history view (filters, results, pagination)
-  components/devices/   device health view, admin controls
+  components/devices/   device list (filters) + details popup, admin controls
   components/accounts/  accounts page;  components/settings/  configuration review
   components/alerts/alerts-board.tsx  active alert list
   components/forms.tsx  SubmitButton, FormMessage, input style
@@ -119,7 +120,7 @@ frontend/           Next.js 16 dashboard (App Router, TS, Tailwind, app/ at root
   lib/accounts.ts   Role type, canSupervise/canAdminister, ROLE_LABEL
   lib/overview.ts   loadOverviewSnapshot(): /api/status + /api/events
   lib/overview-types.ts  snapshot types + thresholds (stale 180 s, CO 35/200, ...)
-  lib/alerts.ts, alert-types.ts            alert detail loader + types
+  lib/alerts.ts, alert-types.ts            alert detail loader (null on 404) + types
   lib/assignments.ts, assignment-types.ts  workers/assignments loader + types
   lib/history.ts, history-types.ts         history loader + types
   lib/devices.ts, device-types.ts          device-health loader + types
@@ -133,13 +134,17 @@ ml/                 standalone risk-model PoC (own venv, requirements.txt, READM
   contract.json     9 features, labels, validity bits, supported ranges (schema 1.0.0)
   src/              generate_experiment (synthetic data), train (v1 tree), train_v2 (RF),
                     compare_models, analyze_errors, package_model, inference.assess(),
-                    safety, validation, backend_adapter, demo
+                    safety, validation, backend_adapter, demo,
+                    plot_confusion (heatmap PNGs from saved reports, no retraining)
   artifacts/        risk_forest_v2.joblib (git-ignored)
   reports/          evaluation v1/v2, model comparison, error analysis, manifest v2
+    figures/        confusion-matrix PNGs (cm_*.png) from src.plot_confusion
   tests/            contract, v2 inference, backend adapter
   data/             generated synthetic CSV (git-ignored)
 evaluation/         scenario manifests, recorded inputs, result templates
 docs/               diagrams, configuration decisions
+presentation.zip    slide material: D3 PDF + test-run screenshots (25/49/16 passed, tables)
+                    + confusion matrices
 
 =====================================================================
 4. IMPLEMENTATION STATUS
@@ -173,6 +178,7 @@ docs/               diagrams, configuration decisions
     review). tsc, eslint and `next build` pass; every page render-smoke-tested per role
     against the live API. 30 s polling until SSE. Not done: SSE; form submits not yet
     clicked through in a browser (backend write paths are covered by pytest).
+    Layout checked at 1440/1024/390 px, including all popups.
 [~] ML: PoC done on SYNTHETIC data (120 sessions, grouped split). v2 random forest:
     acc 0.94, macro F1 0.90, critical recall 8/12. Packaged with sha256 manifest;
     assess() returns available/unavailable + reason codes. Not done: backend wiring
@@ -223,6 +229,24 @@ docs/               diagrams, configuration decisions
   only for supervisors. Admin state change: retired is final; disable/retire refused (409)
   while an assignment is active. Device label stored upper-cased.
 - Workers nav = Workers + assignment page (spec calls it "Assignment").
+- Overview is a summary only (user request): tiles, top 5 alerts as one-liners, one line per
+  worker, gateway/model/unassigned status. The spec's per-worker reading cards (§4.8.2) moved
+  to the Workers page ("Live status"); gateway backlog/loss and unassigned devices are on Devices.
+- No alert-detail page: details open as a popup on Alerts (/alerts?id=) or History
+  (/history?...&id=); Overview alert links go to /alerts?id=. Popup shows only urgent-event
+  data (type, time quality, sensor snapshot, GPS) + server data; dropped source event key, raw
+  evidence JSON (duplicate of readings), assignment interval and mock badge.
+- All create/edit forms are top-right buttons opening popups (Add worker, Assign hardhat,
+  End assignment, Assignment history, Register hardhat, Create account / Manage, New draft).
+  Workers: live cards + one roster table (merged active-assignment and worker lists).
+  Devices: hardhats as a filterable table (search, status, state, needs attention); Details
+  popup is read-only, admin Disable/Retire sit next to Details (confirm in popup).
+  Workers: compact live cards; "View details" popup holds the full readings.
+  All pages max-w-7xl.
+- Frontend no longer shows fields the hardware will not supply: battery "(est.)" flag (Table 5.1
+  battery is always an estimate), gateway firmware version (health report = queue/reset/loss
+  only), CO calibration record on Device health (no app path creates calibration rows).
+  Backend still returns them; drop there when ingestion is built.
 - Configuration: ranges in app/services/configuration.py are PROTOTYPE review bounds (not
   certified setpoints). "Approve" = record reason + reviewer and make it the server's active
   version; it never updates a hardhat (wired setup only, UC-20). No draft edit/delete:
@@ -266,3 +290,20 @@ docs/               diagrams, configuration decisions
             routes. 17 new API tests (49 pass); tsc/eslint/build pass; render smoke test
             of every page per role. Fixed: proxy.ts matcher regex (only "/" redirected),
             clock_timestamp() for action/assignment times.
+2026-11-22  Frontend cleanup: Overview reduced to a summary; live worker cards moved to
+            Workers page; Workers layout fixed (right column matches left, list scrolls);
+            removed non-hardware fields (battery est. flag, gateway fw, calibration).
+2026-11-22  UI: popups instead of extra pages/inline forms (shared Modal); alert detail page
+            removed (popup on Alerts/History); Devices list with filters; Accounts table;
+            all pages full width. Backend battery summary drops "(estimate)". 49 tests pass.
+2026-11-22  Workers live cards compact + readings popup; Devices filters in one row, admin
+            Disable/Retire moved to list rows; popup double scrollbar removed. Not re-tested.
+2026-11-22  Layout pass on every page + popup at 1440/1024/390 px (headless screenshots):
+            no page-wide sideways scroll on phones (table scroll boxes made `relative`), mobile
+            nav wraps, badges never wrap, Devices "last contact" folded under Status and row
+            buttons wrap instead of hiding, Overview panels stack below xl, no mid-word breaks
+            in codes, accounts email not truncated. tsc, eslint, build, 49 backend tests pass.
+2026-12-07  ml/src/plot_confusion.py (confusion-matrix PNGs from saved reports; matplotlib
+            added to ml requirements).
+2026-12-07  Ran all suites for slides: 25 schema, 49 backend, 16 ML pass; images zipped in presentation.zip
+            (screenshot script and unzipped folder removed).

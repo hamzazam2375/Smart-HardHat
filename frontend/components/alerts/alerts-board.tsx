@@ -2,12 +2,15 @@
 
 // Active alert list (UC-05, UC-11; FR-32). Unresolved events from GET /api/events, highest
 // priority first; each opens the alert detail. Resolved events are in History.
+// Details open in a popup (?id=<eventId>), not a separate page. Overview alert links land here.
 // Re-fetches every 30 s (INTERIM until SSE /api/stream).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AlertDetailModal } from "@/components/alerts/alert-detail";
 import { AlertList } from "@/components/overview/alert-list";
 import { Badge, Clock } from "@/components/overview/badge";
+import type { AlertDetail } from "@/lib/alert-types";
 import type { ActiveAlert } from "@/lib/overview-types";
 
 const REFRESH_MS = 30_000;
@@ -21,7 +24,15 @@ const FILTERS = {
 } as const;
 type FilterKey = keyof typeof FILTERS;
 
-export function AlertsBoard({ alerts, generatedAt }: { alerts: ActiveAlert[]; generatedAt: string }) {
+export function AlertsBoard({
+  alerts,
+  generatedAt,
+  detail,
+}: {
+  alerts: ActiveAlert[];
+  generatedAt: string;
+  detail: AlertDetail | null;
+}) {
   const router = useRouter();
   const [now, setNow] = useState(() => Date.parse(generatedAt));
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -38,7 +49,7 @@ export function AlertsBoard({ alerts, generatedAt }: { alerts: ActiveAlert[]; ge
   const shown = alerts.filter(FILTERS[filter].test);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 md:px-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Alerts</h1>
@@ -77,7 +88,9 @@ export function AlertsBoard({ alerts, generatedAt }: { alerts: ActiveAlert[]; ge
         })}
       </div>
 
-      <AlertList alerts={shown} now={now} />
+      <AlertList alerts={shown} now={now} selectedId={detail?.alert.eventId} />
+
+      <AlertDetailModal detail={detail} now={now} onClose={() => router.replace("/alerts", { scroll: false })} />
     </div>
   );
 }

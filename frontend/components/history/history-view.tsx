@@ -7,10 +7,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
+import { AlertDetailModal } from "@/components/alerts/alert-detail";
 import { EVENT_LABEL, PRIORITY } from "@/components/overview/alert-list";
 import { Badge, DateTime, type Tone } from "@/components/overview/badge";
 import { INPUT_CLS } from "@/components/forms";
-import type { WorkflowState } from "@/lib/alert-types";
+import type { AlertDetail, WorkflowState } from "@/lib/alert-types";
 import type { HistoryItem, HistoryPage, HistoryQuery } from "@/lib/history-types";
 import type { EventType } from "@/lib/overview-types";
 
@@ -190,12 +191,12 @@ function Filters({ query, page }: { query: HistoryQuery; page: HistoryPage | nul
   );
 }
 
-function Row({ item }: { item: HistoryItem }) {
+function Row({ item, href }: { item: HistoryItem; href: string }) {
   const s = STATE_BADGE[item.state];
   const p = PRIORITY[item.priority];
   return (
     <tr className="align-top">
-      <td className="px-3 py-2 text-sm whitespace-nowrap">
+      <td className="py-2 pr-3 pl-4 text-sm whitespace-nowrap">
         <DateTime iso={item.receivedAt} />
       </td>
       <td className="px-3 py-2 text-sm whitespace-nowrap">
@@ -208,14 +209,14 @@ function Row({ item }: { item: HistoryItem }) {
           <span className="text-amber-800">unknown</span>
         )}
       </td>
-      <td className="px-3 py-2 text-sm">
-        <span className="flex flex-wrap items-center gap-1.5">
+      <td className="min-w-44 px-3 py-2 text-sm">
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
           <Badge tone={p.tone}>P{item.priority}</Badge>
           <span className="font-medium">{EVENT_LABEL[item.type]}</span>
         </span>
         {TYPE_NOTE[item.type] && <span className="block text-xs text-slate-500">{TYPE_NOTE[item.type]}</span>}
       </td>
-      <td className="px-3 py-2 text-sm">
+      <td className="min-w-40 px-3 py-2 text-sm">
         {item.worker ? (
           <>
             {item.worker.name}
@@ -225,21 +226,39 @@ function Row({ item }: { item: HistoryItem }) {
           <span className="text-slate-600">unknown (assignment uncertain)</span>
         )}
       </td>
-      <td className="px-3 py-2 font-mono text-sm">{item.deviceLabel}</td>
-      <td className="px-3 py-2 text-sm">
+      <td className="px-3 py-2 font-mono text-sm whitespace-nowrap">{item.deviceLabel}</td>
+      <td className="px-3 py-2 text-sm whitespace-nowrap">
         <Badge tone={s.tone}>{s.label}</Badge>
         {item.resolved && <span className="block text-xs text-slate-500">by {item.resolved.by}</span>}
       </td>
-      <td className="px-3 py-2 text-sm">
-        <Link href={`/alerts/${item.eventId}`} className="font-medium text-slate-900 underline-offset-2 hover:underline">
-          Open
+      <td className="py-2 pr-4 pl-3 text-right text-sm">
+        <Link href={href} scroll={false} className="font-medium text-slate-900 underline-offset-2 hover:underline">
+          Details
         </Link>
       </td>
     </tr>
   );
 }
 
-export function HistoryView({ page, error, query }: { page: HistoryPage | null; error: string | null; query: HistoryQuery }) {
+export function HistoryView({
+  page,
+  error,
+  query,
+  detail,
+}: {
+  page: HistoryPage | null;
+  error: string | null;
+  query: HistoryQuery;
+  detail: AlertDetail | null;
+}) {
+  const router = useRouter();
+  /** Current page URL (filters + cursor) with or without the popup's ?id=. */
+  const here = (id?: string) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) if (v) qs.set(k, v);
+    if (id) qs.set("id", id);
+    return `/history${qs.size ? `?${qs}` : ""}`;
+  };
   const pageNo = Math.max(1, Number(query.page) || 1);
   const nextHref = (() => {
     if (!page?.nextCursor) return null;
@@ -293,12 +312,12 @@ export function HistoryView({ page, error, query }: { page: HistoryPage | null; 
                 No retained records match these filters. This is an empty result, not a server failure.
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-100">
                   <thead>
                     <tr>
                       {["Received", "Detected", "Event", "Worker", "Hardhat", "Response", ""].map((h, i) => (
-                        <th key={i} scope="col" className="px-3 py-2 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
+                        <th key={i} scope="col" className="px-3 py-2 text-left whitespace-nowrap first:pl-4 last:pr-4 text-xs font-medium tracking-wide text-slate-500 uppercase">
                           {h || <span className="sr-only">Open</span>}
                         </th>
                       ))}
@@ -306,7 +325,7 @@ export function HistoryView({ page, error, query }: { page: HistoryPage | null; 
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {page.items.map((item) => (
-                      <Row key={item.eventId} item={item} />
+                      <Row key={item.eventId} item={item} href={here(item.eventId)} />
                     ))}
                   </tbody>
                 </table>
@@ -331,6 +350,8 @@ export function HistoryView({ page, error, query }: { page: HistoryPage | null; 
           </section>
         )
       )}
+
+      <AlertDetailModal detail={detail} now={detail ? Date.parse(detail.generatedAt) : 0} onClose={() => router.replace(here(), { scroll: false })} />
     </div>
   );
 }

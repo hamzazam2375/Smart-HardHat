@@ -31,7 +31,7 @@ export function SideNav({ role }: { role: Role }) {
   const items = ITEMS.filter((i) => i.roles.includes(role));
 
   return (
-    <nav aria-label="Main" className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col md:overflow-visible">
+    <nav aria-label="Main" className="-mx-1 flex flex-wrap gap-1 md:mx-0 md:flex-col">
       {items.map((item) => {
         const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
         if (!item.ready) {

@@ -52,7 +52,7 @@ export interface DeviceStatus {
   temperature: Reading; // degC
   humidity: Reading; // %RH
   heatIndex: Reading; // degC (NWS)
-  battery: Reading & { isEstimate: boolean };
+  battery: Reading; // % (always an estimate, Table 5.1)
   motion: { state: MotionState | null; quality: ChannelQuality };
   gps: GpsStatus;
   risk: RiskStatus;
@@ -94,7 +94,7 @@ export interface GatewayStatus {
   code: string;
   enabled: boolean;
   lastSeenAt: string | null;
-  firmware: string;
+  // Gateway health report = queue depth, reset count, loss count (Table 5.1); no firmware version.
   queueDepth: number;
   lossCount: number;
 }

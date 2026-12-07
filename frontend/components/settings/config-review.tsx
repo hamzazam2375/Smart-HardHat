@@ -7,6 +7,7 @@
 import { useActionState } from "react";
 import { approveConfig, createConfigDraft } from "@/app/actions/admin";
 import { FormMessage, INPUT_CLS, SubmitButton } from "@/components/forms";
+import { ModalButton, PageHeader } from "@/components/modal";
 import { Badge, DateTime, type Tone } from "@/components/overview/badge";
 import type { ConfigField, ConfigSnapshot, Configuration } from "@/lib/admin-types";
 import { INITIAL_FORM_STATE } from "@/lib/form-state";
@@ -101,11 +102,8 @@ function DraftForm({ schema, base }: { schema: ConfigSnapshot["schema"]; base: C
     ["Timings", schema.timings, "m", "timings"],
   ];
   return (
-    <section aria-labelledby="draft-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 id="draft-heading" className="font-semibold">
-        New draft
-      </h2>
-      <p className="mt-0.5 text-xs text-slate-500">
+    <div>
+      <p className="text-xs text-slate-500">
         {base ? `Starts from ${base.version}.` : "No active version to start from."} Values are checked against the allowed
         ranges and for contradictions (for example CO reset must be below CO urgent).
       </p>
@@ -153,7 +151,7 @@ function DraftForm({ schema, base }: { schema: ConfigSnapshot["schema"]; base: C
           <FormMessage state={state} />
         </div>
       </form>
-    </section>
+    </div>
   );
 }
 
@@ -164,11 +162,12 @@ export function ConfigReview({ snapshot }: { snapshot: ConfigSnapshot }) {
   const retired = configurations.filter((c) => c.state === "retired");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8">
-      <header>
-        <h1 className="text-2xl font-semibold">Configuration review</h1>
-        <p className="text-sm text-slate-500">Versioned thresholds and timings for the prototype hardhats.</p>
-      </header>
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 md:px-8">
+      <PageHeader title="Configuration review" sub="Versioned thresholds and timings for the prototype hardhats.">
+        <ModalButton label="New draft" title="New configuration draft" size="xl" variant="brand">
+          <DraftForm schema={schema} base={active} />
+        </ModalButton>
+      </PageHeader>
 
       <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
         Saving or approving here never updates a hardhat that a worker is wearing. Hardhat settings change only through
@@ -250,8 +249,6 @@ export function ConfigReview({ snapshot }: { snapshot: ConfigSnapshot }) {
           <ApproveForm draft={d} />
         </section>
       ))}
-
-      <DraftForm schema={schema} base={active} />
 
       {retired.length > 0 && (
         <details className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

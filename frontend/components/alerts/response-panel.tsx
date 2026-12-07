@@ -74,11 +74,11 @@ function NoteForm({ alert, kind }: { alert: AlertDetailEvent; kind: "note" | "re
 
 export function ResponsePanel({ alert }: { alert: AlertDetailEvent }) {
   return (
-    <section aria-labelledby="respond-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 id="respond-heading" className="font-semibold">
+    <section aria-labelledby="respond-heading">
+      <h3 id="respond-heading" className="text-xs font-medium tracking-wide text-slate-500 uppercase">
         Respond
-      </h2>
-      <div className="mt-3 space-y-5">
+      </h3>
+      <div className="mt-2 space-y-4">
         {alert.state === "open" && <AcknowledgeForm alert={alert} />}
         {alert.state === "acknowledged" && <NoteForm alert={alert} kind="resolve" />}
         {alert.state === "resolved" && (

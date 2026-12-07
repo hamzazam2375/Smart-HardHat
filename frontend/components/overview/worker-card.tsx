@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { useState } from "react";
+import { Modal } from "@/components/modal";
 import {
   BATTERY_CRITICAL_PCT,
   BATTERY_LOW_PCT,
@@ -54,10 +57,10 @@ function heatShown(r: Reading): Shown {
 function batteryShown(b: DeviceStatus["battery"]): Shown {
   const s = showReading(b, "%");
   if (b.quality !== "valid" || b.value === null) return s;
-  const text = `${s.text}${b.isEstimate ? " (est.)" : ""}`;
-  if (b.value <= BATTERY_CRITICAL_PCT) return { text, note: "critical", tone: "danger" };
-  if (b.value <= BATTERY_LOW_PCT) return { text, note: "low", tone: "warning" };
-  return { text };
+  // The hardhat always reports battery as a 0-100 estimate (Table 5.1), so no per-reading flag.
+  if (b.value <= BATTERY_CRITICAL_PCT) return { ...s, note: "critical", tone: "danger" };
+  if (b.value <= BATTERY_LOW_PCT) return { ...s, note: "low", tone: "warning" };
+  return s;
 }
 
 function motionShown(m: DeviceStatus["motion"]): Shown {
@@ -89,7 +92,8 @@ function RiskLine({ risk, stale, now }: { risk: RiskStatus; stale: boolean; now:
     return (
       <p className="text-sm">
         <span className="text-slate-500">Assessment: </span>
-        <Badge tone="muted">Unavailable</Badge> <span className="text-slate-600">{risk.reason}</span>
+        <Badge tone="muted">Unavailable</Badge>
+        <span className="mt-0.5 block text-xs text-slate-600">{risk.reason}</span>
       </p>
     );
   }
@@ -97,8 +101,8 @@ function RiskLine({ risk, stale, now }: { risk: RiskStatus; stale: boolean; now:
   return (
     <p className="text-sm">
       <span className="text-slate-500">Assessment: </span>
-      <Badge tone={stale ? "stale" : RISK_TONE[risk.level]}>{level}</Badge>{" "}
-      <span className="text-slate-600">
+      <Badge tone={stale ? "stale" : RISK_TONE[risk.level]}>{level}</Badge>
+      <span className="mt-0.5 block text-xs text-slate-600">
         {risk.source === "rule_override" ? "rule override" : `advisory, model ${risk.modelVersion}`} ·{" "}
         {formatAge(now - Date.parse(risk.assessedAt))} ago
       </span>
@@ -126,76 +130,102 @@ function Row({ label, shown, stale }: { label: string; shown: Shown; stale: bool
   );
 }
 
+/** Compact live card (Workers page). Full readings open in a popup via "View details". */
 export function WorkerCard({ device, alerts, now }: { device: DeviceStatus; alerts: ActiveAlert[]; now: number }) {
+  const [open, setOpen] = useState(false);
   const fresh = freshness(device, now);
   const stale = fresh !== "current";
   const age = device.receivedAt ? formatAge(now - Date.parse(device.receivedAt)) : null;
   const top = [...alerts].sort((a, b) => a.priority - b.priority)[0];
   const urgent = top && top.priority <= 2;
+  const name = device.worker ? device.worker.name : "No worker assigned";
 
   return (
     <article
-      className={`flex flex-col rounded-xl border bg-white shadow-sm ${
+      className={`flex flex-col rounded-xl border bg-white p-4 shadow-sm ${
         urgent ? "border-red-300 ring-2 ring-red-200" : stale ? "border-dashed border-slate-300" : "border-slate-200"
       }`}
     >
-      <header className="border-b border-slate-100 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className="truncate font-semibold">{device.worker ? device.worker.name : "No worker assigned"}</h3>
-            <p className="text-xs text-slate-500">
-              {device.worker && <span className="font-mono">{device.worker.code} · </span>}
-              <span className="font-mono">{device.label}</span>
-            </p>
-          </div>
-          {fresh === "current" && <Badge tone="ok">Current</Badge>}
-          {fresh === "stale" && <Badge tone="stale">Stale</Badge>}
-          {fresh === "never" && <Badge tone="muted">Unknown</Badge>}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="truncate font-semibold">{name}</h3>
+          <p className="text-xs text-slate-500">
+            {device.worker && <span className="font-mono">{device.worker.code} · </span>}
+            <span className="font-mono">{device.label}</span>
+          </p>
         </div>
-        <p className="mt-2 text-xs text-slate-600">
-          {age ? (
-            <>
-              Last update <span className="font-medium text-slate-800">{age} ago</span>
+        {fresh === "current" && <Badge tone="ok">Current</Badge>}
+        {fresh === "stale" && <Badge tone="stale">Stale</Badge>}
+        {fresh === "never" && <Badge tone="muted">Unknown</Badge>}
+      </div>
+      <p className="mt-2 text-xs text-slate-600">
+        {age ? (
+          <>
+            Last update <span className="font-medium text-slate-800">{age} ago</span>
+            {stale && " · last known values"}
+          </>
+        ) : (
+          "Never reported. Status unknown, not healthy."
+        )}
+      </p>
+      {top && (
+        <p className="mt-2">
+          <Badge tone={top.priority <= 2 ? "danger" : top.priority <= 4 ? "warning" : "info"}>
+            {EVENT_LABEL[top.type]} · {top.state === "open" ? "open" : "acknowledged"}
+          </Badge>
+          {alerts.length > 1 && <span className="ml-1 text-xs text-slate-500">+{alerts.length - 1} more</span>}
+        </p>
+      )}
+      <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+        {fresh !== "never" ? <RiskLine risk={device.risk} stale={stale} now={now} /> : <span />}
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50"
+        >
+          View details
+        </button>
+      </div>
+
+      <Modal open={open} onClose={() => setOpen(false)} title={`${name} · ${device.label}`}>
+        {fresh === "never" ? (
+          <p className="text-sm text-slate-500">No readings. This hardhat has never reported; status unknown, not healthy.</p>
+        ) : (
+          <>
+            <p className="text-xs text-slate-600">
+              Last update {age} ago
               {device.timeQuality === "estimated" && " · device time estimated"}
               {device.timeQuality === "unknown" && " · device time unknown"}
-            </>
-          ) : (
-            "This device has never reported."
-          )}
-        </p>
-        {top && (
-          <p className="mt-2">
-            <Badge tone={top.priority <= 2 ? "danger" : top.priority <= 4 ? "warning" : "info"}>
-              {EVENT_LABEL[top.type]} · {top.state === "open" ? "open" : "acknowledged"}
-            </Badge>
-            {alerts.length > 1 && <span className="ml-1 text-xs text-slate-500">+{alerts.length - 1} more</span>}
-          </p>
-        )}
-      </header>
-
-      {fresh === "never" ? (
-        <p className="p-4 text-sm text-slate-500">No readings. Status unknown, not healthy.</p>
-      ) : (
-        <div className="flex flex-1 flex-col p-4">
-          {stale && (
-            <p className="mb-2 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">
-              Last known values, not current. No update for {age}.
             </p>
-          )}
-          <dl className="divide-y divide-slate-100">
-            <Row label="CO" shown={coShown(device.co)} stale={stale} />
-            <Row label="Temperature" shown={showReading(device.temperature, "°C", 1)} stale={stale} />
-            <Row label="Humidity" shown={showReading(device.humidity, "%")} stale={stale} />
-            <Row label="Heat index" shown={heatShown(device.heatIndex)} stale={stale} />
-            <Row label="Motion" shown={motionShown(device.motion)} stale={stale} />
-            <Row label="Battery" shown={batteryShown(device.battery)} stale={stale} />
-            <Row label="Location" shown={gpsShown(device.gps, now)} stale={stale} />
-          </dl>
-          <div className="mt-auto pt-3">
-            <RiskLine risk={device.risk} stale={stale} now={now} />
-          </div>
-        </div>
-      )}
+            {stale && (
+              <p className="mt-2 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">
+                Last known values, not current. No update for {age}.
+              </p>
+            )}
+            <dl className="mt-2 divide-y divide-slate-100">
+              <Row label="CO" shown={coShown(device.co)} stale={stale} />
+              <Row label="Temperature" shown={showReading(device.temperature, "°C", 1)} stale={stale} />
+              <Row label="Humidity" shown={showReading(device.humidity, "%")} stale={stale} />
+              <Row label="Heat index" shown={heatShown(device.heatIndex)} stale={stale} />
+              <Row label="Motion" shown={motionShown(device.motion)} stale={stale} />
+              <Row label="Battery" shown={batteryShown(device.battery)} stale={stale} />
+              <Row label="Location" shown={gpsShown(device.gps, now)} stale={stale} />
+            </dl>
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <RiskLine risk={device.risk} stale={stale} now={now} />
+            </div>
+            {alerts.length > 0 && (
+              <p className="mt-2 text-xs text-slate-500">
+                {alerts.length} unresolved alert{alerts.length > 1 ? "s" : ""}. Respond on the{" "}
+                <Link href="/alerts" className="underline">
+                  Alerts
+                </Link>{" "}
+                page.
+              </p>
+            )}
+          </>
+        )}
+      </Modal>
     </article>
   );
 }
